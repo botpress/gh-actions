@@ -1,5 +1,16 @@
 #!/bin/bash
 
+for command in shellcheck yq; do
+  if ! command -v "$command" >/dev/null 2>&1; then
+    echo "Error: '$command' is required but is not installed." >&2
+    case "$command" in
+      shellcheck) echo "Install it with: brew install shellcheck (macOS) or apt install shellcheck (Debian/Ubuntu)." >&2 ;;
+      yq) echo "Install Mike Farah's yq v4: https://github.com/mikefarah/yq#install." >&2 ;;
+    esac
+    exit 127
+  fi
+done
+
 if [ "$GITHUB_ACTIONS" = "true" ]; then
   group() {
     echo "::group::$*"
