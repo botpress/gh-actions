@@ -7,16 +7,19 @@
   "author": "Botpress, Inc.",
   "scripts": {
     "check:format": "oxfmt --check .",
+    "check:shells:scripts": "./check-shells/check-scripts.sh .",
+    "check:shells:actions": "./check-shells/check-actions.sh .",
+    "check:shells:workflows": "./check-shells/check-workflows.sh .github/workflows",
     "fix:format": "oxfmt --write .",
-    "check": "pnpm check:format",
+    "check": "run-s check:format 'check:shells:*'",
     "fix": "pnpm fix:format"
   },
   "devDependencies": {
-    "oxfmt": "^0.35.0",
-    "typescript": "^5.9.3"
+    "npm-run-all2": "^8.0.4",
+    "oxfmt": "^0.82.0"
   },
   "engines": {
-    "node": "22.x"
+    "node": "26.x"
   },
-  "packageManager": "pnpm@10.29.3"
+  "packageManager": "pnpm@12.29.0"
 }
