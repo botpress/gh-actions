@@ -103,7 +103,7 @@ runs:
     - name: Tag Image for Environment
       shell: bash
       run: |
-        echo "::group::Pulling image"
+        echo "::group::Reading image"
         ECR_REGISTRY="${{ steps.ecr.outputs.registry }}"
         IMAGE_NAME="$ECR_REGISTRY/${{ fromJson(env.CONFIG).repository }}"
         IMAGE_TAG="${{ inputs.image-tag }}"
@@ -111,28 +111,30 @@ runs:
         TARGET="${{ inputs.target }}"
         SKIP_TAGGING_STABLE="${{ inputs.skip-tagging-stable }}"
 
-        docker pull "$IMAGE_NAME:$IMAGE_TAG"
+        IMAGE_DIGEST=$(docker buildx imagetools inspect "$IMAGE_NAME:$IMAGE_TAG" --format '{{.Manifest.Digest}}')
         echo "::endgroup::"
 
         tag_and_push() {
           local TAG_NAME=$1
           echo "Processing tag: $TAG_NAME"
-          
+
           PREVIOUS_STABLE_TAG="${TAG_NAME}_stable"
-          
+          local CURRENT_DIGEST
+          CURRENT_DIGEST=$(docker buildx imagetools inspect "$IMAGE_NAME:$TAG_NAME" --format '{{.Manifest.Digest}}' 2>/dev/null || true)
+
           if [ "$SKIP_TAGGING_STABLE" = "true" ]; then
             echo "Skipping tagging previous image as stable"
-          elif docker pull "$IMAGE_NAME:$TAG_NAME" 2>/dev/null; then
-            echo "Previous image found, tagging as stable"
-            docker tag "$IMAGE_NAME:$TAG_NAME" "$IMAGE_NAME:$PREVIOUS_STABLE_TAG"
-            docker push "$IMAGE_NAME:$PREVIOUS_STABLE_TAG"
-          else
+          elif [ -z "$CURRENT_DIGEST" ]; then
             echo "No previous image for $TAG_NAME, skipping stable tagging"
+          elif [ "$CURRENT_DIGEST" = "$IMAGE_DIGEST" ]; then
+            echo "$TAG_NAME already points to this image, keeping $PREVIOUS_STABLE_TAG as it is"
+          else
+            echo "Previous image found, tagging as stable"
+            docker buildx imagetools create --tag "$IMAGE_NAME:$PREVIOUS_STABLE_TAG" "$IMAGE_NAME:$TAG_NAME"
           fi
-          
-          docker tag "$IMAGE_NAME:$IMAGE_TAG" "$IMAGE_NAME:$TAG_NAME"
-          docker push "$IMAGE_NAME:$TAG_NAME"
-          
+
+          docker buildx imagetools create --tag "$IMAGE_NAME:$TAG_NAME" "$IMAGE_NAME:$IMAGE_TAG"
+
           echo "PREVIOUS_STABLE_TAG_${TAG_NAME}=$PREVIOUS_STABLE_TAG" >> "$GITHUB_ENV"
         }
 
@@ -382,10 +384,9 @@ runs:
               local TAG_NAME=$1
               local STABLE_TAG="${TAG_NAME}_stable"
 
-              if docker pull "$IMAGE_NAME:$STABLE_TAG" 2>/dev/null; then
+              if docker buildx imagetools inspect "$IMAGE_NAME:$STABLE_TAG" > /dev/null 2>&1; then
                 echo "Rolling back $TAG_NAME to $STABLE_TAG"
-                docker tag "$IMAGE_NAME:$STABLE_TAG" "$IMAGE_NAME:$TAG_NAME"
-                docker push "$IMAGE_NAME:$TAG_NAME"
+                docker buildx imagetools create --tag "$IMAGE_NAME:$TAG_NAME" "$IMAGE_NAME:$STABLE_TAG"
               else
                 echo "No stable image found for $TAG_NAME"
               fi
