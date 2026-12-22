@@ -56,6 +56,7 @@ runs:
   using: 'composite'
   steps:
     - uses: aws-actions/configure-aws-credentials@v3
+      if: ${{ inputs.push == 'true' }}
       with:
         role-session-name: container_pusher
         role-to-assume: ${{ inputs.aws-role }}
@@ -63,7 +64,7 @@ runs:
 
     - name: Check if image already exists
       id: check
-      if: ${{ inputs.force == 'false' }}
+      if: ${{ inputs.push == 'true' && inputs.force == 'false' }}
       shell: bash
       env:
         ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
@@ -82,13 +83,13 @@ runs:
 
     - uses: aws-actions/amazon-ecr-login@v1
       id: ecr
-      if: ${{ steps.check.outputs.exists != 'true' }}
+      if: ${{ inputs.push == 'true' && steps.check.outputs.exists != 'true' }}
       with:
         mask-password: true
 
     - uses: docker/metadata-action@v4
       id: meta
-      if: ${{ steps.check.outputs.exists != 'true' }}
+      if: ${{ inputs.push == 'true' && steps.check.outputs.exists != 'true' }}
       with:
         images: ${{ steps.ecr.outputs.registry }}/${{ inputs.repository }}
         flavor: |
@@ -124,7 +125,7 @@ runs:
         echo "path=$NPMRC_PATH" >> "$GITHUB_OUTPUT"
 
     - name: Create ECR Registry
-      if: ${{ steps.check.outputs.exists != 'true' }}
+      if: ${{ inputs.push == 'true' && steps.check.outputs.exists != 'true' }}
       shell: bash
       env:
         ECR_REPOSITORY: ${{ inputs.repository }}
