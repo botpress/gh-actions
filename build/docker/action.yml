@@ -87,6 +87,16 @@ runs:
       with:
         mask-password: true
 
+    - name: Read the checked-out commit
+      id: commit
+      if: ${{ steps.check.outputs.exists != 'true' }}
+      shell: bash
+      env:
+        BUILD_CONTEXT: ${{ inputs.context }}
+      run: |
+        sha=$(git -C "$BUILD_CONTEXT" rev-parse HEAD)
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
     - uses: docker/metadata-action@v4
       id: meta
       if: ${{ inputs.push == 'true' && steps.check.outputs.exists != 'true' }}
@@ -97,7 +107,9 @@ runs:
         tags: |
           type=raw,enable=${{ inputs.tag != '' }},value=${{ inputs.tag }}
           type=semver,pattern={{version}}
-          type=sha,enable=${{ !startsWith(github.ref, 'refs/tags') }},prefix=,format=long
+          type=raw,enable=${{ !startsWith(github.ref, 'refs/tags') }},value=${{ steps.commit.outputs.sha }}
+        labels: |
+          org.opencontainers.image.revision=${{ steps.commit.outputs.sha }}
 
     - name: Set BUILD_DATE
       id: meta_date
@@ -144,7 +156,7 @@ runs:
         build-args: |
           SENTRY_AUTH_TOKEN=${{ inputs.sentry-auth-token }}
           SENTRY_ORGANIZATION_SLUG=botpress-rm
-          SENTRY_RELEASE=${{ github.sha }}
+          SENTRY_RELEASE=${{ steps.commit.outputs.sha }}
           MINIFY=${{ inputs.minify }}
           DOCKER_TAG=${{ inputs.tag }}
           BUILD_DATE=${{ steps.meta_date.outputs.timestamp }}
